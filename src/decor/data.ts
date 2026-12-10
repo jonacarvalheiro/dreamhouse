@@ -1,5 +1,6 @@
-import { GLASS_BLOCK } from '@/plan/common'
-import { DOOR_H, LAMBRIM, type RoomQuantities } from './quantities'
+import { DOOR, GLASS_BLOCK } from '@/plan/common'
+import { WCS_SHOWER, WCS_SINK } from '@/plan/suite'
+import { LAMBRIM, type RoomQuantities } from './quantities'
 
 export type Swatch = { name: string; hex: string; where: string }
 
@@ -99,10 +100,10 @@ const showerAll = (material: string): Finish => ({
 })
 const paint = (zone: string, material: string, area: Finish['area']): Finish => ({ zone, material, area, kind: 'paint' })
 
-/** Bancada do WC da suite, por baixo da janela N2. */
-const SUITE_COUNTER = 1.45
+/** Tampo do lavatório do WC da suite, na parede poente. */
+const SUITE_COUNTER = `${WCS_SINK.w.toFixed(2).replace('.', ',')} × ${WCS_SINK.d.toFixed(2).replace('.', ',')} m`
 const WCS_WINDOW_VIEW = 'Da zona da bancada, a olhar para norte: N2 à esquerda, a partir do canto, com a bancada por baixo e o lavatório na ponta direita; sanita no canto da direita. O duche fica atrás da câmara (segunda imagem).'
-const WCS_SHOWER_VIEW = 'Do lado da bancada, a olhar para sul pelo braço do L: blocos de vidro de frente na metade nascente (à esquerda), chuveiro na parede da esquerda (nascente, a que encontra o vidro) e, nessa mesma parede, um nicho recuado de 0,30 × 0,60 m para champôs, já dentro da zona molhada. Entrada de 0,61 m à direita e banco ao fundo, do lado poente. Sem janela no duche.'
+const WCS_SHOWER_VIEW = 'Do lado da bancada, a olhar para sul: duche de 1,20 × 0,90 m no canto sudeste, com passagem a poente para a porta do closet. Blocos de vidro de frente na metade nascente (à esquerda), chuveiro na parede da esquerda (nascente, a que encontra o vidro) e, nessa mesma parede, um nicho recuado de 0,30 × 0,60 m para champôs, já dentro da zona molhada. Entrada de 0,61 m à direita e banco ao fundo, do lado poente. Sem janela no duche.'
 const WC_VIEW =
   'Da porta de correr, a olhar para poente: quarto pequeno de 2,43 × 1,92 m, os três aparelhos à vista. Sanita à esquerda (sul); duche num canto de 0,90 m com ecrã de blocos de vidro; lavatório à direita (norte), a começar na linha do vidro. Chuveiro na parede sul. Teto plano de pinho a 2,45 m.'
 const Q2_SOUTH_VIEW =
@@ -110,7 +111,7 @@ const Q2_SOUTH_VIEW =
 const Q2_NORTH_VIEW =
   'Dos pés da cama, a olhar para norte. À direita, os roupeiros na face da escada, encostados à parede nascente, sem recanto, closet nem porta ao lado. Ao fundo, a N1 com a secretária; à esquerda, a estante. A porta do quarto fica na faixa norte de 3,43 m, neste quadro fora de vista. Teto plano de pinho a 2,45 m.'
 const SUITE_SOUTH_VIEW =
-  'Da cabeceira, a olhar para sul: sacada ao fundo, E1 na parede nascente (à esquerda) com o cadeirão no canto, porta do corredor na parede poente (à direita) e a cómoda no canto sudoeste, junto à sacada.'
+  'Da cabeceira, a olhar para sul: sacada ao fundo, do lado esquerdo, quase no canto; E1 na parede nascente (à esquerda), porta do corredor na parede poente (à direita), cómoda no canto sudoeste e cadeirão entre a cómoda e a sacada.'
 
 /** Faixa de hidráulico 20×20 do ambiente travertino. */
 const BAND = 0.2
@@ -121,7 +122,7 @@ const WC_SINK = 0.75
 
 /** Área da parede da cabeceira entre duas alturas, sem as portas que lá abrem. */
 const headBand = (q: RoomQuantities, from: number, to: number) =>
-  q.headWall ? q.headWall * (to - from) - (q.headDoors ?? 0) * Math.max(0, Math.min(to, DOOR_H) - from) : null
+  q.headWall ? q.headWall * (to - from) - (q.headDoors ?? 0) * Math.max(0, Math.min(to, DOOR.h) - from) : null
 const headWall = (q: RoomQuantities) => headBand(q, 0, q.height)
 const otherWalls = (q: RoomQuantities) => q.wallsNet - (headWall(q) ?? 0)
 
@@ -271,16 +272,16 @@ export const decorRooms: DecorRoom[] = [
     id: 'wcsuite',
     name: 'WC da suite',
     layout: [
-      'Luz natural só pela janela N2, na fachada norte: 1,17 m de largura × 1,045 m de altura (mais larga do que alta), peitoril a 0,975 m e topo a 2,02 m, 43 cm abaixo do teto. Começa no canto poente e ocupa metade da parede norte (2,34 m).',
-      `Bancada de ${SUITE_COUNTER.toFixed(2).replace('.', ',')} m por baixo da N2 (fica ~12 cm abaixo do peitoril) e sanita suspensa no canto nordeste. O espelho não cabe por cima da janela: vai na parede poente, em braço extensível, ou numa faixa estreita à direita da janela.`,
-      'Em L: ao fundo, a sul, o duche a toda a largura (1,41 × 0,90 m), sem base e sem janela. Os blocos de vidro fecham a frente do duche na metade nascente (0,80 m). O chuveiro fica na parede nascente, a que encontra o vidro; nessa parede, já dentro da zona molhada, um nicho recuado de 0,30 × 0,60 m para champôs e sabonetes. A entrada de 0,61 m fica do lado poente.',
-      'Entra-se do closet por uma porta de correr embutida de 0,60 m, na parede poente, encostada à parede sul da zona da bancada; a folha recolhe para dentro da parede.',
+      'Luz natural só pela janela N2, na fachada norte: 1,17 m de largura × 1,045 m de altura (mais larga do que alta), peitoril a 0,975 m e topo a 2,02 m, 43 cm abaixo do teto. A parede poente do WC alinha com a janela e segue direita até ao quarto; o WC tem 2,34 × 2,85 m.',
+      `Lavatório com tampo de ${SUITE_COUNTER} na parede poente (a do closet), entre o canto da janela e a caixa da porta de correr, com o espelho por cima; sanita suspensa na parede nascente, junto ao canto nordeste, virada para o lavatório. Por baixo da N2 a parede fica livre.`,
+      `Ao fundo, a sul, o duche no canto sudeste (${WCS_SHOWER.w.toFixed(2).replace('.', ',')} × ${WCS_SHOWER.h.toFixed(2).replace('.', ',')} m), sem base e sem janela, a deixar passagem à frente da porta do closet. Os blocos de vidro fecham a frente do duche do lado nascente (0,80 m). O chuveiro fica na parede nascente, a que encontra o vidro; nessa parede, já dentro da zona molhada, um nicho recuado de 0,30 × 0,60 m para champôs e sabonetes. A entrada de 0,61 m fica do lado poente.`,
+      `Entra-se do closet por uma porta de correr embutida de ${DOOR.w.toFixed(2).replace('.', ',')} m, na ponta sul da parede poente (direita da janela), encostada à parede do quarto; a folha recolhe para norte, para dentro da parede.`,
     ],
     ambientes: [
       {
         id: 'madeira-ocre',
         name: 'Madeira e hidráulico ocre',
-        mood: 'O exemplo escolhido: tampo flutuante de carvalho maciço por baixo da janela, lavatório de pedra, hidráulico ocre e creme até 1,20 m, paredes a cal quente e lanterna preta. O duche leva o mesmo hidráulico até ao teto, com um banco de carvalho.',
+        mood: 'O exemplo escolhido: tampo flutuante de carvalho maciço na parede poente, lavatório de pedra, hidráulico ocre e creme até 1,20 m, paredes a cal quente e lanterna preta. O duche leva o mesmo hidráulico até ao teto, com um banco de carvalho.',
         image: '/decor/wcs-madeira-ocre-janela.jpg',
         view: WCS_WINDOW_VIEW,
         alt: { mainLabel: 'Bancada e janela', label: 'Duche', image: '/decor/wcs-madeira-ocre-duche-v4.jpg', view: WCS_SHOWER_VIEW },
@@ -301,22 +302,19 @@ export const decorRooms: DecorRoom[] = [
           ceilingWet(),
         ],
         fixtures: [
-          `Tampo flutuante de carvalho maciço oleado, ${SUITE_COUNTER.toFixed(2).replace('.', ',')} × 0,50 m e 8 cm de espessura, 12 cm abaixo do peitoril; lavatório de pedra creme na ponta direita`,
-          'Torneira de parede em latão escovado, logo à direita da janela; lanterna preta IP44 entre a janela e a sanita',
-          'Espelho de braço extensível em latão na parede poente (por cima da bancada só há janela)',
+          `Tampo flutuante de carvalho maciço oleado, ${SUITE_COUNTER} e 8 cm de espessura, na parede poente; lavatório de pedra creme ao centro`,
+          'Torneira de parede em latão escovado, por cima do lavatório; lanterna preta IP44 entre a janela e a sanita',
+          'Espelho redondo com aro de latão, por cima do lavatório',
           `${WCS_BENCH}, com tampo de carvalho oleado; chuveiro de braço na parede nascente, junto ao vidro, e misturadora em latão`,
           'Nicho recuado de 0,30 × 0,60 m na parede do duche (zona molhada), forrado com o mesmo hidráulico, para champôs e sabonetes',
           'Sanita suspensa com placa em latão',
         ],
-        tips: [
-          'A madeira junto ao lavatório e no banco tem de levar óleo de bancada (tipo hardwax) e voltar a ser oleada uma vez por ano.',
-          'A janela fica a 12 cm da bancada: o peitoril leva o mesmo hidráulico ou uma pedra, com pendente para fora, porque vai molhar.',
-        ],
+        tips: ['A madeira junto ao lavatório e no banco tem de levar óleo de bancada (tipo hardwax) e voltar a ser oleada uma vez por ano.'],
       },
       {
         id: 'travertino',
         name: 'Travertino e hidráulico',
-        mood: 'Bancada de travertino por baixo da janela, zellige creme até 1,20 m, uma faixa de hidráulico terracota e verde à altura do peitoril e chão de barro. No duche, zellige creme até ao teto com a mesma faixa.',
+        mood: 'Bancada de travertino na parede poente, zellige creme até 1,20 m, uma faixa de hidráulico terracota e verde à altura do peitoril e chão de barro. No duche, zellige creme até ao teto com a mesma faixa.',
         image: '/decor/wcs-travertino-janela.jpg',
         view: WCS_WINDOW_VIEW,
         alt: { mainLabel: 'Bancada e janela', label: 'Duche', image: '/decor/wcs-travertino-duche-v3.jpg', view: WCS_SHOWER_VIEW },
@@ -337,7 +335,7 @@ export const decorRooms: DecorRoom[] = [
           { zone: 'Lambrim fora do duche', material: 'O mesmo zellige creme até 1,20 m, sem a faixa', area: (q) => q.lambrim * (1 - BAND / LAMBRIM), kind: 'tile' },
           {
             zone: 'Faixa de hidráulico',
-            material: 'Uma fiada de hidráulico 20×20 entre a bancada e o peitoril da N2, a toda a volta e também dentro do duche',
+            material: 'Uma fiada de hidráulico 20×20 à altura do peitoril da N2, a toda a volta e também dentro do duche',
             area: (q) => BAND * (q.lambrim / LAMBRIM + (q.shower?.sides.reduce((s, v) => s + v, 0) ?? 0)),
             kind: 'tile',
           },
@@ -347,14 +345,14 @@ export const decorRooms: DecorRoom[] = [
           ceilingWet(),
         ],
         fixtures: [
-          `Bancada flutuante de travertino amaciado e selado, ${SUITE_COUNTER.toFixed(2).replace('.', ',')} × 0,50 m, com um lavatório de pousar na ponta direita`,
-          'Torneira de parede em bronze escuro, logo à direita da janela',
-          'Espelho de braço extensível em bronze na parede poente',
+          `Bancada flutuante de travertino amaciado e selado, ${SUITE_COUNTER}, na parede poente, com um lavatório de pousar ao centro`,
+          'Torneira de parede em bronze escuro, por cima do lavatório',
+          'Espelho com moldura de bronze, por cima do lavatório',
           `${WCS_BENCH}, com tampo de travertino`,
           'Sanita suspensa com placa em bronze; chuveiro de braço na parede nascente, junto ao vidro',
           'Nicho recuado de 0,30 × 0,60 m na parede do duche (zona molhada), forrado a zellige, para champôs e sabonetes',
         ],
-        tips: ['O travertino tem de ir preenchido e selado (amaciado) para não guardar água; a bancada fica a 12 cm do peitoril, por isso o peitoril leva a mesma pedra.'],
+        tips: ['O travertino tem de ir preenchido e selado (amaciado) para não guardar água.'],
       },
       {
         id: 'terrazzo',
@@ -379,13 +377,13 @@ export const decorRooms: DecorRoom[] = [
           ceilingWet(),
         ],
         fixtures: [
-          `Bancada de terrazzo de ${SUITE_COUNTER.toFixed(2).replace('.', ',')} m por baixo da N2, com lavatório branco retangular na ponta direita`,
-          'Torneira de parede e espelho extensível em latão escovado',
+          `Bancada de terrazzo de ${SUITE_COUNTER} na parede poente, com lavatório branco retangular ao centro`,
+          'Torneira de parede em latão escovado e espelho por cima do lavatório',
           `${WCS_BENCH}, em terrazzo`,
           'Misturadora e chuveiro de braço na parede nascente, junto ao vidro, em latão escovado; sanita suspensa com placa branca',
           'Nicho recuado de 0,30 × 0,60 m na parede do duche (zona molhada), forrado a terrazzo, para champôs e sabonetes',
         ],
-        tips: ['O banco come 0,35 m dos 1,41 m do duche; se preferirem mais espaço, façam-no rebatível em madeira de teca.'],
+        tips: [`O banco come 0,35 m dos ${WCS_SHOWER.w.toFixed(2).replace('.', ',')} m do duche; se preferirem mais espaço, façam-no rebatível em madeira de teca.`],
       },
     ],
   },
@@ -393,9 +391,9 @@ export const decorRooms: DecorRoom[] = [
     id: 'suite',
     name: 'Quarto suite',
     layout: [
-      'Luz natural pela janela de sacada nova (1,20 × 2,15 m) na parede sul, em frente aos pés da cama, e pela janela E1 (1,17 × 1,045 m) na parede nascente.',
-      'Cama de 160×200 com a cabeceira na parede norte (do closet e do WC); porta do corredor na parede poente, junto ao canto sul.',
-      'Cómoda no canto sudoeste e cadeirão no canto sudeste, por baixo da E1.',
+      'Luz natural pela janela de sacada nova (1,20 × 2,15 m) na parede sul, a 0,20 m do canto nascente, e pela janela E1 (1,17 × 1,045 m) na parede nascente.',
+      'Cama de 200×200 com a cabeceira na parede poente (a do corredor), ao centro, sem mesas de cabeceira; a porta do corredor fica nessa parede, na esquina com o closet, que fica aberto para o quarto.',
+      'Cómoda na parede norte (a do WC), no canto nascente, fora da passagem da porta; cadeirão junto à E1.',
     ],
     ambientes: [
       {
@@ -420,10 +418,10 @@ export const decorRooms: DecorRoom[] = [
         ],
         fixtures: [
           'Cabeceira estofada em linho natural; roupa de cama de linho branco com manta terracota',
-          'Mesas de cabeceira de carvalho com candeeiros de cerâmica',
+          'Sem mesas de cabeceira: dois apliques de cerâmica na parede, um de cada lado da cama',
           'Cortinas de linho cru até ao chão na sacada, com varão à altura do teto',
           'Candeeiro suspenso de linho no ponto de luz existente; tapete de juta',
-          'Cadeirão verde-salva por baixo da E1',
+          'Cadeirão verde-salva junto à E1',
         ],
         tips: ['Uma parede inteira em terracota é forte com o pinho por cima: testem 1 m² com a luz da tarde, que entra pela sacada.'],
       },
@@ -452,7 +450,7 @@ export const decorRooms: DecorRoom[] = [
           'Dois apliques de latão de braço, um de cada lado da cama (pontos de luz na parede, sem mexer no teto)',
           'Candeeiro suspenso de vime; cadeira de palhinha por baixo da E1',
         ],
-        tips: ['Os apliques de parede libertam as mesas de cabeceira e evitam roços no teto de madeira.'],
+        tips: ['Sem mesas de cabeceira, os apliques fazem de luz de leitura e evitam roços no teto de madeira.'],
       },
       {
         id: 'ocre',
@@ -531,7 +529,7 @@ export const decorRooms: DecorRoom[] = [
         fixtures: [
           'Cabeceira de carvalho e palhinha; linho creme com manta mostarda e almofadas terracota',
           'Cortinas de linho natural na sacada; tapete creme às riscas',
-          'Cadeirão bouclé creme por baixo da E1',
+          'Cadeirão bouclé creme junto à E1',
         ],
         tips: ['A tinta à cal pede parede mineral (estuque ou reboco); sobre tinta plástica antiga é preciso um primário próprio.'],
       },
@@ -640,7 +638,7 @@ export const decorRooms: DecorRoom[] = [
     name: 'Corredor',
     layout: [
       'Sem janelas: a luz natural vem da porta de entrada, a norte, e do vão da cozinha, ao fundo a sul (0,69 m).',
-      '1,23 × 6,32 m. Parede poente: porta do Quarto 2 junto à entrada e vão do átrio da escada ao fundo. Parede nascente: porta da suite ao fundo.',
+      '1,23 × 6,32 m. Parede poente: porta do Quarto 2 junto à entrada e vão do átrio da escada ao fundo. Parede nascente: porta da suite a meio, junto ao closet.',
       'Chão em treliça a 45°: réguas efeito madeira de 10 cm a enquadrar quadrados de 30 cm, como na fotografia de referência.',
     ],
     ambientes: [

@@ -1,11 +1,11 @@
 import { bonina } from './bonina'
 import { WASTE } from '@/decor/data'
-import { D, GLASS_BLOCK } from '@/plan/common'
+import { D, GLASS_BLOCK, bedHead } from '@/plan/common'
 import { glassBlockCount, horizontalWall, wallAction, whereDoor, whereWall, workWalls } from '@/plan/setout'
 import { CEILING, STR, type LStairCalc, type StairCalc } from '@/plan/stair'
 import type { Door, Plan, Rect, Room } from '@/plan/types'
 import { baths } from './baths'
-import { at, center, centroid, clearOfDoors, distToRect, doorSpan, edge, f, furnitureIn, inRoom, outward, roomAt, sideInfo, sideName, wallLabel, xy, type Side } from './geometry'
+import { at, center, centroid, clearOfDoors, distToRect, doorSpan, edge, f, furnitureIn, inRoom, outward, roomAt, sideInfo, sideName, wallLabel, xy, type Side, type SideInfo } from './geometry'
 
 export type Row = (string | number)[]
 export type Block = { title: string; head: string[]; rows: Row[]; note?: string }
@@ -276,6 +276,18 @@ export function electricianData(plan: Plan, stair: StairRef, flip?: boolean) {
   /** Interruptores: junto às portas que dão para a circulação (ou, se não houver, para fora do WC), do lado do fecho. */
   function switches(room: Room) {
     const found: { x: number; y: number; d: Door; other?: Room }[] = []
+    const spans = plan.doors.map(doorSpan)
+    // a caixa vai numa parede até ao teto (face a menos de 0,15 m), a 0,10 m ou mais dos vãos dessa parede por causa do aro
+    const onWall = (p: { x: number; y: number }) =>
+      plan.walls.some((w) => {
+        if (w.kind === 'demolish' || w.overhead || w.glassBlock || w.low) return false
+        const vertical = !horizontalWall(w)
+        const [t, n] = vertical ? [p.y, p.x] : [p.x, p.y]
+        const [lo, hi] = vertical ? [w.y, w.y + w.h] : [w.x, w.x + w.w]
+        const [f0, f1] = vertical ? [w.x, w.x + w.w] : [w.y, w.y + w.h]
+        if (t < lo || t > hi || !((n <= f0 && f0 - n < 0.15) || (n >= f1 && n - f1 < 0.15))) return false
+        return !spans.some((s) => s.vertical === vertical && Math.abs(s.c - (f0 + f1) / 2) < 0.2 && t > s.a - 0.1 && t < s.b + 0.1)
+      })
     for (const d of plan.doors) {
       const sp = doorSpan(d)
       const mid = (sp.a + sp.b) / 2
@@ -293,8 +305,8 @@ export function electricianData(plan: Plan, stair: StairRef, flip?: boolean) {
           ptAt(sp.latch - fwd * 0.05, 0.35),
           ...(pocket ? [] : [ptAt(sp.hinge + fwd * 0.05, 0.35)]),
         ]
-        const pt = cands.find((c) => inRoom(room, c.x, c.y) && inRoom(room, c.x + (sp.vertical ? sgn * 0.05 : 0), c.y + (sp.vertical ? 0 : sgn * 0.05))) ?? cands[0]
-        found.push({ ...pt, d, other: roomAt(plan, q.x, q.y) })
+        const pt = cands.find((c) => onWall(c) && inRoom(room, c.x, c.y) && inRoom(room, c.x + (sp.vertical ? sgn * 0.05 : 0), c.y + (sp.vertical ? 0 : sgn * 0.05)))
+        if (pt) found.push({ ...pt, d, other: roomAt(plan, q.x, q.y) })
       }
     }
     const fromCirc = found.filter((s) => circ(s.other))
@@ -319,8 +331,7 @@ export function electricianData(plan: Plan, stair: StairRef, flip?: boolean) {
     const bed = items.find((i) => i.kind === 'bed')
     const bedPts: { x: number; y: number; head: Side }[] = []
     if (bed) {
-      const longY = bed.h > bed.w
-      const head: Side = longY ? (bed.headSouth ? 's' : 'n') : bed.headEast ? 'e' : 'w'
+      const head: Side = bedHead(bed)
       const e = edge(bed, head)
       const [ox, oy] = outward[head]
       for (const t of [e.a - 0.15, e.b + 0.15]) {
@@ -329,9 +340,9 @@ export function electricianData(plan: Plan, stair: StairRef, flip?: boolean) {
       }
     }
 
+    const sw = room.tone === 'circ' ? [] : switches(room)
     if (room.tone === 'circ') rows.push(['', 'Interruptor', 'Liga no comutador do arranque da escada (ver Escada).', ''])
     else {
-      const sw = switches(room)
       // a luz do quarto também se liga nas cabeceiras: dois comutadores e, a partir do terceiro ponto, inversores
       const points = sw.length + bedPts.length
       sw.forEach((s, i) => {
@@ -352,15 +363,24 @@ export function electricianData(plan: Plan, stair: StairRef, flip?: boolean) {
 
     for (const pt of bedPts)
       add('T', EL.socket, pt.x, pt.y, 'Cabeceira: tomada dupla + comutador da luz do quarto', `parede da cabeceira (${sideName[pt.head]}), ao lado da cama, em ${xy(pt.x, pt.y)}`, 'tomada 0,30–0,70 m; comutador 0,80 m', { socket: 2, twoWay: 1 })
+    // a caixa da tomada não vai numa parede com um duche do outro lado (parede fina, impermeabilizada, com tubos e nicho)
+    const showerBehind = (s: SideInfo) =>
+      plan.furniture.some((sh) => {
+        if (sh.kind !== 'shower') return false
+        const [a, b, n0, n1] = s.vertical ? [sh.y, sh.y + sh.h, sh.x, sh.x + sh.w] : [sh.x, sh.x + sh.w, sh.y, sh.y + sh.h]
+        return a < s.b && b > s.a && Math.min(Math.abs(n0 - s.c), Math.abs(n1 - s.c)) < 0.3
+      })
     for (const it of items.filter((i) => i.kind === 'desk' || (i.kind === 'generic' && i.label === 'Cómoda'))) {
-      const s = (['n', 's', 'w', 'e'] as Side[]).map((sd) => sideInfo(plan, room, it, sd)).find((sd) => sd.wall)
+      const walls = (['n', 's', 'w', 'e'] as Side[]).map((sd) => sideInfo(plan, room, it, sd)).filter((sd) => sd.wall)
+      const s = walls.find((sd) => !showerBehind(sd)) ?? walls[0]
       if (!s) continue
       const [ox, oy] = outward[s.side]
       const pt = at(s.side, s.c - (ox + oy) * 0.1, (s.a + s.b) / 2)
       if (it.kind === 'desk') add('D', EL.socket, pt.x, pt.y, 'Secretária: 2 tomadas duplas + dados (RJ45)', `${wallLabel(s)}, ao centro da secretária, em ${xy(pt.x, pt.y)}`, '0,30 m ou 0,90 m (acima do tampo)', { socket: 4, data: 1 })
       else add('T', EL.socket, pt.x, pt.y, `${it.label}: tomada dupla`, `${wallLabel(s)}, em ${xy(pt.x, pt.y)}`, '0,30 m', { socket: 2 })
     }
-    if (room.tone === 'closet') text(['', 'Luz com sensor de presença ou interruptor de porta; 1 tomada junto à entrada', '', ''], c, { socket: 1 }, { presence: 1 })
+    if (room.tone === 'closet' && sw.length) text(['', 'Luz com sensor de presença ou interruptor de porta; 1 tomada junto à entrada', '', ''], c, { socket: 1 }, { presence: 1 })
+    else if (room.tone === 'closet') text(['', 'Luz com sensor de presença: junto à entrada não há parede livre para o interruptor; 1 tomada mais para dentro, numa parede livre', '', ''], c, { socket: 1, presence: 1 })
 
     if (bath) {
       const sh = bath.shower

@@ -108,7 +108,7 @@ export function whereDoor(plan: Plan, d: Door): { kind: string; where: string; s
     return {
       kind: 'Batente',
       where: `${hostName(plan, horizontal, c, a, a + width)}, de ${axis} ${m(a)} a ${m(a + width)}; dobradiça a ${axis} ${m(horizontal ? h.x : h.y)}, abre para ${side}`,
-      size: `${m(width)} m`,
+      size: d.h ? `${m(width)} × ${m(d.h)} m` : `${m(width)} m`,
     }
   }
   const horizontal = d.orientation === 'h'
@@ -127,7 +127,7 @@ export function whereDoor(plan: Plan, d: Door): { kind: string; where: string; s
   return {
     kind: d.type === 'opening' ? 'Vão livre' : pocket ? 'De correr embutida' : 'De correr',
     where: `${hostName(plan, horizontal, c, a, a + d.length)}, de ${axis} ${m(a)} a ${m(a + d.length)}${pocketNote}`,
-    size: `${m(d.length)} m`,
+    size: d.type === 'sliding' && d.h ? `${m(d.length)} × ${m(d.h)} m` : `${m(d.length)} m`,
   }
 }
 

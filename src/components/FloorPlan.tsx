@@ -1,6 +1,7 @@
-import { createContext, useContext, useId, type ReactNode, type SVGProps } from 'react'
-import { CONTEXT_BOTTOM, D, GLASS_BLOCK, T_S, W, contextWalls } from '@/plan/common'
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type SVGProps } from 'react'
+import { CONTEXT_BOTTOM, D, GLASS_BLOCK, T_S, W, bedHead, contextWalls } from '@/plan/common'
 import type { Dir, Door, Furniture, LStair, Plan, Rect, Room, RoomTone, StraightStair, Wall, Window } from '@/plan/types'
+import { measureWall, type WallSpan } from '@/plan/wallMeasure'
 import { winderRisers } from '@/plan/winders'
 
 const toneFill: Record<RoomTone, string> = {
@@ -54,18 +55,99 @@ type Props = {
   compact?: boolean
   /** Roda a planta 180° para a entrada ficar em baixo (o norte aponta para baixo). */
   flip?: boolean
+  /** Régua: arrastar mede entre dois pontos; as etiquetas das divisões, das paredes e dos móveis desligam-se. */
+  measuring?: boolean
   /** Desenho extra por cima da planta, nas mesmas coordenadas (roda com ela). */
   children?: ReactNode
 }
 
-export function FloorPlan({ plan, showFurniture, showDims, showWorks, showContext = true, hovered, onHover, compact, flip = false, children }: Props) {
+export function FloorPlan({ plan, showFurniture, showDims, showWorks, showContext = true, hovered, onHover, compact, flip = false, measuring = false, children }: Props) {
   const uid = useId().replace(/:/g, '')
   const bottom = showContext ? CONTEXT_BOTTOM + 0.2 : D + T_S + 0.5
   const box = { x: -1.35, y: -1.45, w: W + 2.9, h: bottom + 1.45 }
   const turn = flip ? `rotate(180 ${box.x + box.w / 2} ${box.y + box.h / 2})` : undefined
 
+  /** Parede debaixo do rato (ou do último toque), guardada com a planta e a vista em que foi medida. */
+  const [wallTag, setWallTag] = useState<{ span: WallSpan; plan: Plan; works: boolean } | null>(null)
+  const measureAt = (e: PointerEvent<SVGGElement>, i: number) => {
+    if (measuring) return
+    const ctm = e.currentTarget.getScreenCTM()
+    if (!ctm) return
+    const span = measureWall(plan.walls, i, new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()), showWorks)
+    setWallTag((old) => {
+      if (!span) return null
+      if (old && old.plan === plan && old.works === showWorks && sameSpan(old.span, span)) return old
+      return { span, plan, works: showWorks }
+    })
+  }
+  const shownTag = wallTag && wallTag.plan === plan && wallTag.works === showWorks ? wallTag.span : null
+
+  /** Móvel debaixo do rato (ou do último toque), guardado com a planta em que foi encontrado. */
+  const [furnitureTag, setFurnitureTag] = useState<{ f: Furniture; plan: Plan } | null>(null)
+  // os móveis não apanham o rato, para a divisão por baixo continuar acesa: procura-se o móvel no ponto a partir da divisão
+  const furnitureAt = (e: PointerEvent<SVGGElement>) => {
+    if (!showFurniture || measuring) return
+    const ctm = e.currentTarget.getScreenCTM()
+    if (!ctm) return
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse())
+    const f = plan.furniture.findLast((o) => p.x > o.x && p.x < o.x + o.w && p.y > o.y && p.y < o.y + o.h)
+    setFurnitureTag((old) => (!f ? null : old && old.f === f && old.plan === plan ? old : { f, plan }))
+  }
+  const shownFurniture = showFurniture && furnitureTag && furnitureTag.plan === plan ? furnitureTag.f : null
+
+  const planRef = useRef<SVGGElement>(null)
+  const edges = useMemo(() => rulerEdges(plan, showFurniture, showWorks), [plan, showFurniture, showWorks])
+  /** Medida da régua, guardada com a planta em que foi feita; tol é a distância de colagem nesse zoom. */
+  const [ruler, setRuler] = useState<{ a: Snap; b: Snap; tol: number; drag: boolean; plan: Plan } | null>(null)
+  /** Ponto onde a régua começaria, já colado, debaixo do rato. */
+  const [aim, setAim] = useState<Snap | null>(null)
+  const pointAt = (e: PointerEvent<SVGSVGElement>) => {
+    const ctm = planRef.current?.getScreenCTM()
+    if (!ctm) return null
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse())
+    return { p: { x: p.x, y: p.y }, tol: SNAP_PX / Math.hypot(ctm.a, ctm.b) }
+  }
+  // um clique (ou toque) sem arrastar apaga a medida
+  const endRuler = () => setRuler((r) => (!r?.drag ? r : Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < r.tol / 2 ? null : { ...r, drag: false }))
+  useEffect(() => {
+    if (!measuring) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRuler(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [measuring])
+  const shownRuler = measuring && ruler && ruler.plan === plan ? ruler : null
+
   return (
-    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="h-auto w-full select-none" role="img" aria-label={flip ? 'Planta (entrada em baixo)' : 'Planta'}>
+    <svg
+      viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
+      className={`h-auto w-full select-none ${measuring ? 'cursor-crosshair touch-none' : ''}`}
+      role="img"
+      aria-label={flip ? 'Planta (entrada em baixo)' : 'Planta'}
+      onPointerDown={(e) => {
+        const target = e.target as Element
+        if (!target.closest('[data-wall]')) setWallTag(null)
+        if (!target.closest('[data-room]')) setFurnitureTag(null)
+        if (!measuring) return
+        const hit = pointAt(e)
+        if (!hit) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const a = snapPoint(hit.p, edges, hit.tol)
+        setRuler({ a, b: a, tol: hit.tol, drag: true, plan })
+        setAim(null)
+      }}
+      onPointerMove={(e) => {
+        if (!measuring) return
+        const hit = pointAt(e)
+        if (!hit) return
+        setRuler((r) => (r?.drag ? { ...r, b: rulerEnd(r.a, hit.p, edges, hit.tol) } : r))
+        if (!ruler?.drag && e.pointerType === 'mouse') setAim(snapPoint(hit.p, edges, hit.tol))
+      }}
+      onPointerUp={endRuler}
+      onPointerCancel={endRuler}
+      onPointerLeave={() => setAim(null)}
+    >
       <defs>
         <pattern id={`hatch-${uid}`} width="0.08" height="0.08" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="0.08" height="0.08" fill="#fde7d4" />
@@ -81,11 +163,19 @@ export function FloorPlan({ plan, showFurniture, showDims, showWorks, showContex
       </defs>
 
       <Flip.Provider value={flip}>
-        <g transform={turn}>
+        <g ref={planRef} transform={turn}>
           {showContext && <Context uid={uid} />}
 
           {plan.rooms.map((room) => (
-            <RoomShape key={room.id} room={room} active={hovered === room.id} onHover={onHover} />
+            <RoomShape
+              key={room.id}
+              room={room}
+              active={!measuring && hovered === room.id}
+              measuring={measuring}
+              onHover={onHover}
+              onFurniture={furnitureAt}
+              onFurnitureOut={() => setFurnitureTag(null)}
+            />
           ))}
 
           {plan.ceilingOpenings && plan.ceilingOpenings.length > 0 && (
@@ -105,7 +195,18 @@ export function FloorPlan({ plan, showFurniture, showDims, showWorks, showContex
           {plan.stair && (plan.stair.kind === 'l' ? <LStairShape stair={plan.stair} uid={uid} /> : <StairShape stair={plan.stair} uid={uid} />)}
 
           {plan.walls.map((w, i) => (
-            <WallShape key={i} wall={w} showWorks={showWorks} uid={uid} />
+            <g
+              key={i}
+              data-wall
+              className={measuring ? undefined : 'cursor-pointer'}
+              onPointerMove={(e) => measureAt(e, i)}
+              onPointerDown={(e) => measureAt(e, i)}
+              onPointerLeave={(e) => {
+                if (e.pointerType !== 'touch') setWallTag(null)
+              }}
+            >
+              <WallShape wall={w} showWorks={showWorks} uid={uid} />
+            </g>
           ))}
 
           {plan.windows.map((w, i) => (
@@ -123,6 +224,11 @@ export function FloorPlan({ plan, showFurniture, showDims, showWorks, showContex
           {showDims && plan.dimensions?.map((d, i) => <DimLine key={i} {...d} />)}
 
           {children}
+
+          {!measuring && shownTag && <WallTag span={shownTag} />}
+          {!measuring && shownFurniture && <FurnitureTag f={shownFurniture} walls={plan.walls} />}
+          {measuring && aim && !shownRuler?.drag && <RulerPoint p={aim} />}
+          {shownRuler && <RulerLine a={shownRuler.a} b={shownRuler.b} />}
         </g>
       </Flip.Provider>
 
@@ -157,13 +263,28 @@ function Context({ uid }: { uid: string }) {
   )
 }
 
-function RoomShape({ room, active, onHover }: { room: Room; active: boolean; onHover: (id: string | null) => void }) {
+type RoomShapeProps = {
+  room: Room
+  active: boolean
+  measuring: boolean
+  onHover: (id: string | null) => void
+  onFurniture: (e: PointerEvent<SVGGElement>) => void
+  onFurnitureOut: () => void
+}
+
+function RoomShape({ room, active, measuring, onHover, onFurniture, onFurnitureOut }: RoomShapeProps) {
   return (
     <g
-      onMouseEnter={() => onHover(room.id)}
-      onMouseLeave={() => onHover(null)}
-      onClick={() => onHover(room.id)}
-      className="cursor-pointer"
+      data-room
+      onMouseEnter={measuring ? undefined : () => onHover(room.id)}
+      onMouseLeave={measuring ? undefined : () => onHover(null)}
+      onClick={measuring ? undefined : () => onHover(room.id)}
+      onPointerMove={onFurniture}
+      onPointerDown={onFurniture}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') onFurnitureOut()
+      }}
+      className={measuring ? undefined : 'cursor-pointer'}
     >
       {room.rects.map((r, i) => (
         <rect
@@ -256,6 +377,180 @@ function WallShape({ wall, showWorks, uid }: { wall: Wall; showWorks: boolean; u
   return <rect x={x} y={y} width={w} height={h} fill="#292524" />
 }
 
+const sameSpan = (u: WallSpan, v: WallSpan) => u.a === v.a && u.b === v.b && u.lo === v.lo && u.hi === v.hi && u.side === v.side
+
+/** Etiqueta da parede debaixo do rato: o troço medido a azul e o comprimento e a espessura ao lado. */
+function WallTag({ span }: { span: WallSpan }) {
+  const { horizontal, lo, hi, a, b, side, note } = span
+  const len = b - a
+  const text = [`${fmt(len)} m`, `${Math.round((hi - lo) * 100)} cm`, note].filter(Boolean).join(' · ')
+  const fs = 0.16
+  const tagW = text.length * fs * 0.56 + 0.22
+  const tagH = 0.3
+  const off = (hi - lo) / 2 + 0.08 + (horizontal ? tagH : tagW) / 2
+  const along = (a + b) / 2
+  const acrossC = (lo + hi) / 2 + side * off
+  const [cx, cy] = horizontal ? [along, acrossC] : [acrossC, along]
+  const mark = horizontal ? { x: a, y: lo, width: len, height: hi - lo } : { x: lo, y: a, width: hi - lo, height: len }
+  return (
+    <g pointerEvents="none">
+      <rect {...mark} fill="#2563eb" fillOpacity={0.45} stroke="#1d4ed8" strokeWidth={0.02} />
+      <Upright x={cx} y={cy}>
+        <rect x={cx - tagW / 2} y={cy - tagH / 2} width={tagW} height={tagH} rx={0.07} fill="white" stroke="#1d4ed8" strokeWidth={0.015} />
+        <text x={cx} y={cy + fs * 0.36} textAnchor="middle" fontSize={fs} fontWeight={600} fill="#1e3a8a">
+          {text}
+        </text>
+      </Upright>
+    </g>
+  )
+}
+
+/** Nome na etiqueta: o tipo diz mais do que as legendas curtas da planta (Secret., 200×200, Suspensa). */
+const kindName: Partial<Record<Furniture['kind'], string>> = {
+  bed: 'Cama',
+  nightstand: 'Mesa de cabeceira',
+  desk: 'Secretária',
+  shower: 'Duche',
+  toilet: 'Sanita suspensa',
+  sink: 'Lavatório',
+  washer: 'Máquina de lavar',
+}
+
+/** O móvel sem a pré-parede da sanita, que já se desenha (e mede) como parede. */
+function visibleRect(f: Furniture, walls: Wall[]): Rect {
+  const pre = f.kind === 'toilet' && walls.find((o) => o.low && o.x < f.x + f.w && o.x + o.w > f.x && o.y < f.y + f.h && o.y + o.h > f.y)
+  if (!pre) return f
+  const x0 = f.back === 'w' ? pre.x + pre.w : f.x
+  const x1 = f.back === 'e' ? pre.x : f.x + f.w
+  const y0 = f.back === 'n' ? pre.y + pre.h : f.y
+  const y1 = f.back === 's' ? pre.y : f.y + f.h
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/** Etiqueta do móvel debaixo do rato: o contorno a azul e, por cima, o nome e as medidas (na horizontal × na vertical, como nas divisões). */
+function FurnitureTag({ f, walls }: { f: Furniture; walls: Wall[] }) {
+  const flip = useContext(Flip)
+  const r = visibleRect(f, walls)
+  const name = kindName[f.kind] ?? f.label ?? (f.kind === 'wardrobe' ? 'Roupeiro' : f.kind === 'shelves' ? 'Prateleiras' : 'Móvel')
+  const dims = `${fmt(r.w)} × ${fmt(r.h)} m`
+  const fs = 0.14
+  const tagW = Math.max(name.length, dims.length) * fs * 0.56 + 0.22
+  const tagH = 0.46
+  const cx = r.x + r.w / 2
+  const cy = flip ? r.y + r.h + 0.08 + tagH / 2 : r.y - 0.08 - tagH / 2
+  return (
+    <g pointerEvents="none">
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="#2563eb" fillOpacity={0.2} stroke="#1d4ed8" strokeWidth={0.02} />
+      <Upright x={cx} y={cy}>
+        <rect x={cx - tagW / 2} y={cy - tagH / 2} width={tagW} height={tagH} rx={0.07} fill="white" stroke="#1d4ed8" strokeWidth={0.015} />
+        <text x={cx} y={cy - 0.035} textAnchor="middle" fontSize={fs} fontWeight={600} fill="#1e3a8a">
+          {name}
+        </text>
+        <text x={cx} y={cy + 0.155} textAnchor="middle" fontSize={fs} fill="#1e3a8a">
+          {dims}
+        </text>
+      </Upright>
+    </g>
+  )
+}
+
+type Pt = { x: number; y: number }
+/** Ponta da régua; snapped quando cola a uma aresta. */
+type Snap = Pt & { snapped: boolean }
+/** Aresta de um retângulo: vertical em x = c, de y = a a b, ou horizontal em y = c, de x = a a b. */
+type Edge = { vertical: boolean; c: number; a: number; b: number }
+
+/** Distância no ecrã (px) a que a régua cola às arestas e endireita. */
+const SNAP_PX = 10
+const RULER = '#db2777'
+
+const rectEdges = (r: Rect): Edge[] => [
+  { vertical: false, c: r.y, a: r.x, b: r.x + r.w },
+  { vertical: false, c: r.y + r.h, a: r.x, b: r.x + r.w },
+  { vertical: true, c: r.x, a: r.y, b: r.y + r.h },
+  { vertical: true, c: r.x + r.w, a: r.y, b: r.y + r.h },
+]
+
+/** Arestas onde a régua cola: as faces das paredes e das janelas e, com o mobiliário, os lados dos móveis. */
+function rulerEdges(plan: Plan, furniture: boolean, works: boolean): Edge[] {
+  const walls = plan.walls.filter((w) => works || w.kind !== 'demolish')
+  const plain = (w: Wall) => !works && !w.low && !w.overhead && !w.glassBlock
+  const key = (e: Edge) => `${e.vertical} ${e.c.toFixed(3)} ${e.a.toFixed(3)} ${e.b.toFixed(3)}`
+  // fora do modo de obra, os bocados de uma parede desenham-se iguais: as juntas entre eles não se veem e não contam
+  const joints = new Map<string, number>()
+  for (const e of walls.filter(plain).flatMap(rectEdges)) joints.set(key(e), (joints.get(key(e)) ?? 0) + 1)
+  const faces = walls.flatMap((w) => rectEdges(w).filter((e) => !plain(w) || joints.get(key(e)) === 1))
+  return [...faces, ...plan.windows.flatMap(rectEdges), ...(furniture ? plan.furniture.flatMap((f) => rectEdges(visibleRect(f, plan.walls))) : [])]
+}
+
+/** Cola x à aresta vertical e y à horizontal mais próximas, a menos de tol (as duas juntas dão um canto). */
+function snapAxes(p: Pt, edges: Edge[], tol: number) {
+  let [x, y, dx, dy] = [p.x, p.y, tol, tol]
+  for (const e of edges) {
+    const [along, across] = e.vertical ? [p.y, p.x] : [p.x, p.y]
+    if (along < e.a - tol || along > e.b + tol) continue
+    const d = Math.abs(across - e.c)
+    if (e.vertical && d < dx) [x, dx] = [e.c, d]
+    if (!e.vertical && d < dy) [y, dy] = [e.c, d]
+  }
+  return { x, y, sx: dx < tol, sy: dy < tol }
+}
+
+function snapPoint(p: Pt, edges: Edge[], tol: number): Snap {
+  const s = snapAxes(p, edges, tol)
+  return { x: s.x, y: s.y, snapped: s.sx || s.sy }
+}
+
+/** Ponta final: cola às arestas e, a menos de tol da horizontal ou da vertical do início, endireita. */
+function rulerEnd(a: Pt, p: Pt, edges: Edge[], tol: number): Snap {
+  const s = snapAxes(p, edges, tol)
+  if (Math.abs(p.y - a.y) < tol) return { x: s.x, y: a.y, snapped: s.sx }
+  if (Math.abs(p.x - a.x) < tol) return { x: a.x, y: s.y, snapped: s.sy }
+  return { x: s.x, y: s.y, snapped: s.sx || s.sy }
+}
+
+function RulerPoint({ p }: { p: Snap }) {
+  return <circle cx={p.x} cy={p.y} r={0.045} fill={p.snapped ? RULER : 'white'} stroke={RULER} strokeWidth={0.015} pointerEvents="none" />
+}
+
+/** Medida da régua: a linha, as pontas (cheias quando colam a uma aresta) e o comprimento ao lado; na diagonal, também as duas componentes. */
+function RulerLine({ a, b }: { a: Snap; b: Snap }) {
+  const flip = useContext(Flip)
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len = Math.hypot(dx, dy)
+  if (len < 1e-6) return <RulerPoint p={a} />
+  // a etiqueta vai para o lado de cima do ecrã (para a direita, se a linha for vertical)
+  let [nx, ny] = [-dy / len, dx / len]
+  if (Math.abs(ny) > 1e-9 ? ny * (flip ? 1 : -1) < 0 : nx * (flip ? -1 : 1) < 0) [nx, ny] = [-nx, -ny]
+  const main = `${fmt(len)} m`
+  const parts = Math.abs(dx) > 0.005 && Math.abs(dy) > 0.005 ? `${fmt(Math.abs(dx))} × ${fmt(Math.abs(dy))}` : null
+  const fs = 0.15
+  const tagW = Math.max(main.length, parts?.length ?? 0) * fs * 0.56 + 0.22
+  const tagH = parts ? 0.46 : 0.3
+  const off = Math.abs(nx) * (tagW / 2) + Math.abs(ny) * (tagH / 2) + 0.08
+  const cx = (a.x + b.x) / 2 + nx * off
+  const cy = (a.y + b.y) / 2 + ny * off
+  return (
+    <g pointerEvents="none">
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={RULER} strokeWidth={0.025} />
+      <RulerPoint p={a} />
+      <RulerPoint p={b} />
+      <Upright x={cx} y={cy}>
+        <rect x={cx - tagW / 2} y={cy - tagH / 2} width={tagW} height={tagH} rx={0.07} fill="white" stroke={RULER} strokeWidth={0.015} />
+        <text x={cx} y={parts ? cy - 0.035 : cy + fs * 0.36} textAnchor="middle" fontSize={fs} fontWeight={600} fill="#831843">
+          {main}
+        </text>
+        {parts && (
+          <text x={cx} y={cy + 0.155} textAnchor="middle" fontSize={0.13} fill="#831843">
+            {parts}
+          </text>
+        )}
+      </Upright>
+    </g>
+  )
+}
+
 function WindowShape({ win }: { win: Window }) {
   const { x, y, w, h, orientation, kind = 'existing' } = win
   const color = kind === 'existing' ? '#0ea5e9' : kind === 'new' ? '#ea580c' : '#94a3b8'
@@ -263,7 +558,7 @@ function WindowShape({ win }: { win: Window }) {
   if (orientation === 'h') {
     const m = y + h / 2
     return (
-      <g>
+      <g pointerEvents="none">
         <rect x={x} y={y} width={w} height={h} fill="white" stroke={color} strokeWidth={0.015} strokeDasharray={dash} />
         <line x1={x} y1={m - 0.04} x2={x + w} y2={m - 0.04} stroke={color} strokeWidth={0.015} strokeDasharray={dash} />
         <line x1={x} y1={m + 0.04} x2={x + w} y2={m + 0.04} stroke={color} strokeWidth={0.015} strokeDasharray={dash} />
@@ -272,7 +567,7 @@ function WindowShape({ win }: { win: Window }) {
   }
   const m = x + w / 2
   return (
-    <g>
+    <g pointerEvents="none">
       <rect x={x} y={y} width={w} height={h} fill="white" stroke={color} strokeWidth={0.015} strokeDasharray={dash} />
       <line x1={m - 0.04} y1={y} x2={m - 0.04} y2={y + h} stroke={color} strokeWidth={0.015} strokeDasharray={dash} />
       <line x1={m + 0.04} y1={y} x2={m + 0.04} y2={y + h} stroke={color} strokeWidth={0.015} strokeDasharray={dash} />
@@ -341,7 +636,7 @@ function FurnitureShape({ f }: { f: Furniture }) {
 
   switch (f.kind) {
     case 'bed': {
-      const headW = f.w > f.h
+      const headW = ['w', 'e'].includes(bedHead(f))
       return (
         <g>
           <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={0.04} fill="white" {...common} />

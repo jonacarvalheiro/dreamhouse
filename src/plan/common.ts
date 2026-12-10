@@ -1,4 +1,4 @@
-import type { Wall, Window } from './types'
+import type { Dir, Door, Furniture, Wall, Window } from './types'
 
 export const W = 8.46
 export const D = 6.32
@@ -6,6 +6,15 @@ export const T_W = 0.36
 export const T_N = 0.37
 export const T_E = 0.36
 export const T_S = 0.34
+
+/** Folha das portas interiores novas, todas iguais. O vão fica 5 cm mais alto, para o aro. */
+export const DOOR = { w: 0.8, h: 1.9 }
+/** Altura das portas que ficam como estão (a de entrada e as de hoje) e dos vãos livres. */
+export const EXISTING_DOOR_H = 2.0
+export const doorHeight = (d: Door) => (d.type === 'opening' ? EXISTING_DOOR_H : (d.h ?? EXISTING_DOOR_H))
+
+/** Lado da cabeceira de uma cama: o das flags ou, sem elas, poente nas mais largas do que compridas e norte nas outras. */
+export const bedHead = (f: Furniture): Dir => (f.headEast ? 'e' : f.headWest ? 'w' : f.headSouth ? 's' : f.w > f.h ? 'w' : 'n')
 
 /** Bloco de vidro 19×19×8 cm com junta de 1 cm; a divisória sobe 10 fiadas. */
 export const GLASS_BLOCK = { module: 0.2, t: 0.08, h: 2.0 }

@@ -46,6 +46,7 @@ export default function App() {
   const [showFurniture, setShowFurniture] = useState(params.get('mob') === '1')
   const [showDims, setShowDims] = useState(true)
   const [showWorks, setShowWorks] = useState(false)
+  const [ruler, setRuler] = useState(false)
   const [hovered, setHovered] = useState<string | null>(null)
   const [tab, setTab] = useState<string>(params.get('tab') ?? '3d')
   const [preset, setPreset] = useState<CameraPreset>((params.get('cam') as CameraPreset) ?? 'geral')
@@ -221,6 +222,7 @@ export default function App() {
                     ) : (
                       <>
                         <Toggle label="Cotas" checked={showDims} onChange={setShowDims} />
+                        <Toggle label="Régua" checked={ruler} onChange={(v) => { setRuler(v); setHovered(null) }} />
                         <Toggle label="Entrada em baixo" checked={flip} onChange={setFlip} />
                       </>
                     )}
@@ -228,7 +230,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {tab !== '3d' && <RoomInfo room={hoveredRoom ?? null} />}
+                {tab !== '3d' && <RoomInfo room={hoveredRoom ?? null} rooms={[...proposal.rooms, ...existingPlan.rooms]} ruler={ruler} />}
 
                 <TabsContent value="3d" className="pb-3">
                   <div className="flex flex-wrap items-center gap-2 border-b border-stone-100 bg-stone-50/60 px-4 py-2.5">
@@ -276,20 +278,20 @@ export default function App() {
                 </TabsContent>
 
                 <TabsContent value="proposta" className="px-2 pb-3 sm:px-4">
-                  <FloorPlan plan={proposal} flip={flip} showFurniture={showFurniture} showDims={showDims} showWorks={showWorks} hovered={hovered} onHover={setHovered} />
+                  <FloorPlan plan={proposal} flip={flip} showFurniture={showFurniture} showDims={showDims} showWorks={showWorks} hovered={hovered} onHover={setHovered} measuring={ruler} />
                 </TabsContent>
                 <TabsContent value="existente" className="px-2 pb-3 sm:px-4">
-                  <FloorPlan plan={existingPlan} flip={flip} showFurniture={false} showDims={showDims} showWorks={false} hovered={hovered} onHover={setHovered} />
+                  <FloorPlan plan={existingPlan} flip={flip} showFurniture={false} showDims={showDims} showWorks={false} hovered={hovered} onHover={setHovered} measuring={ruler} />
                 </TabsContent>
                 <TabsContent value="comparar" className="px-2 pb-3 sm:px-4">
                   <div className="grid gap-4 md:grid-cols-2">
                     <figure>
                       <figcaption className="mb-1 px-2 text-xs font-medium tracking-wide text-stone-500 uppercase">Existente</figcaption>
-                      <FloorPlan plan={existingPlan} flip={flip} showFurniture={false} showDims={false} showWorks={false} hovered={hovered} onHover={setHovered} showContext={false} compact />
+                      <FloorPlan plan={existingPlan} flip={flip} showFurniture={false} showDims={false} showWorks={false} hovered={hovered} onHover={setHovered} showContext={false} compact measuring={ruler} />
                     </figure>
                     <figure>
                       <figcaption className="mb-1 px-2 text-xs font-medium tracking-wide text-stone-500 uppercase">Proposta</figcaption>
-                      <FloorPlan plan={proposal} flip={flip} showFurniture={showFurniture} showDims={false} showWorks={showWorks} hovered={hovered} onHover={setHovered} showContext={false} compact />
+                      <FloorPlan plan={proposal} flip={flip} showFurniture={showFurniture} showDims={false} showWorks={showWorks} hovered={hovered} onHover={setHovered} showContext={false} compact measuring={ruler} />
                     </figure>
                   </div>
                 </TabsContent>
@@ -355,23 +357,29 @@ function PageLink({ href, active, onClick, children }: { href: string; active: b
   )
 }
 
-function RoomInfo({ room }: { room: Plan['rooms'][number] | null }) {
+/** Todos os textos ficam na mesma célula da grelha e só o ativo se vê: a caixa tem sempre a altura do maior e a planta não muda de sítio. */
+function RoomInfo({ room, rooms, ruler }: { room: Plan['rooms'][number] | null; rooms: Plan['rooms']; ruler: boolean }) {
   return (
-    <div className="min-h-[68px] border-b border-stone-100 bg-stone-50/60 px-4 py-3 text-sm">
-      {room ? (
-        <div>
+    <div className="grid border-b border-stone-100 bg-stone-50/60 px-4 py-3 text-sm">
+      <p className={`col-start-1 row-start-1 text-stone-500 ${room || ruler ? 'invisible' : ''}`}>
+        Passe o rato (ou toque) numa divisão para ver a área, as medidas e o raciocínio, numa parede para ver o comprimento e a espessura, ou num móvel para ver as medidas.
+      </p>
+      <p className={`col-start-1 row-start-1 text-stone-500 ${room || !ruler ? 'invisible' : ''}`}>
+        Régua: carregue (ou toque) e arraste na planta para medir. As pontas colam às faces das paredes, às janelas e aos móveis, e a linha endireita quando
+        fica quase na horizontal ou na vertical. Um clique sem arrastar, ou Esc, apaga a medida.
+      </p>
+      {rooms.map((r, i) => (
+        <div key={i} className={`col-start-1 row-start-1 ${r === room ? '' : 'invisible'}`}>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="font-semibold">{room.name}</span>
+            <span className="font-semibold">{r.name}</span>
             <Badge variant="secondary" className="tabular-nums">
-              {fmt(room.area)} m²
+              {fmt(r.area)} m²
             </Badge>
-            {room.dims && <span className="text-xs text-stone-500">{room.dims} m</span>}
+            {r.dims && <span className="text-xs text-stone-500">{r.dims} m</span>}
           </div>
-          {room.note && <p className="mt-1 text-stone-600">{room.note}</p>}
+          {r.note && <p className="mt-1 text-stone-600">{r.note}</p>}
         </div>
-      ) : (
-        <p className="text-stone-500">Passe o rato (ou toque) numa divisão para ver a área, as medidas e o raciocínio.</p>
-      )}
+      ))}
     </div>
   )
 }

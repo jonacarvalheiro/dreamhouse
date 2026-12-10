@@ -1,9 +1,8 @@
-import { GLASS_BLOCK } from '@/plan/common'
+import { GLASS_BLOCK, bedHead, doorHeight } from '@/plan/common'
 import type { Door, Furniture, Plan, Rect, Room } from '@/plan/types'
 
 /** Grelha de 1 cm: chega para somar perímetros e troços de parede de divisões em L sem casos especiais. */
 const CELL = 0.01
-export const DOOR_H = 2.0
 /** Alturas das janelas atuais acima do pavimento acabado (iguais às do 3D). */
 const WINDOW = { sill: 0.975, head: 2.02 }
 export const LAMBRIM = 1.2
@@ -128,7 +127,7 @@ export function roomQuantities(plan: Plan, room: Room): RoomQuantities {
   for (const d of plan.doors) {
     const { r, width } = doorRect(d)
     if (!touches(inside, r)) continue
-    openings += width * DOOR_H
+    openings += width * doorHeight(d)
     openingsLow += width * LAMBRIM
   }
 
@@ -165,8 +164,8 @@ export function roomQuantities(plan: Plan, room: Room): RoomQuantities {
 
   const bed = plan.furniture.find((f) => f.kind === 'bed' && inRoom(inside, f))
   if (bed) {
-    const longY = bed.h > bed.w
-    const side: Side = longY ? (bed.headSouth ? 's' : 'n') : bed.headEast ? 'e' : 'w'
+    const side: Side = bedHead(bed)
+    const longY = side === 'n' || side === 's'
     const c = side === 'n' ? bed.y : side === 's' ? bed.y + bed.h : side === 'w' ? bed.x : bed.x + bed.w
     const t = longY ? bed.x + bed.w / 2 : bed.y + bed.h / 2
     const back = side === 'n' || side === 'w' ? -CELL : CELL

@@ -1,4 +1,4 @@
-import { D, GLASS_BLOCK, T_E, T_N, T_S, T_W, W } from '@/plan/common'
+import { D, GLASS_BLOCK, T_E, T_N, T_S, T_W, W, bedHead, doorHeight } from '@/plan/common'
 import { existingPlan } from '@/plan/existing'
 import { buildProposal } from '@/plan/proposal'
 import { buildProposalC } from '@/plan/proposalC'
@@ -24,7 +24,6 @@ export type Scene = {
 
 const HEAD = 2.02
 const SILL = HEAD - 1.045
-const DOOR_H = 2.05
 const DADO = 1.2
 const SKIN = 0.008
 /** Murete baixo debaixo dos 4×10 blocos de vidro. */
@@ -116,35 +115,40 @@ function panes(plan: Plan) {
 
 const dirVec: Record<Dir, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
 
-/** Padieiras por cima das portas e folhas: as de abrir ficam abertas a 90°, as de correr meio recolhidas. */
+/** Padieiras por cima das portas e folhas: as de abrir ficam abertas a 90°, as de correr meio recolhidas (as embutidas, dentro da parede). */
 function doors(plan: Plan, top: number, solid: Rect[]): Box[] {
   const out: Box[] = []
   for (const d of plan.doors) {
+    const head = doorHeight(d) + 0.05
     if (d.type === 'swing') {
       const [ax, ay] = dirVec[d.along]
       const [ix, iy] = dirVec[d.into]
-      const px = d.hinge.x - ax * 0.02 - ix * 0.02
-      const py = d.hinge.y - ay * 0.02 - iy * 0.02
-      const host = solid.find((w) => px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h)
       const vertical = d.along === 'n' || d.along === 's'
+      const at = (px: number, py: number) =>
+        solid.find((w) => (vertical ? w.h > w.w : w.w > w.h) && px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h)
+      // a dobradiça pode encostar a uma parede perpendicular: então a espessura é a da parede do lado do fecho
+      const host =
+        at(d.hinge.x - ax * 0.02 - ix * 0.02, d.hinge.y - ay * 0.02 - iy * 0.02) ??
+        at(d.hinge.x + ax * (d.width + 0.02) - ix * 0.02, d.hinge.y + ay * (d.width + 0.02) - iy * 0.02)
       const t = host ? (vertical ? host.w : host.h) : 0.17
       const g0x = Math.min(d.hinge.x, d.hinge.x + ax * d.width)
       const g0y = Math.min(d.hinge.y, d.hinge.y + ay * d.width)
-      if (vertical) out.push({ x: ix > 0 ? d.hinge.x - t : d.hinge.x, y: g0y, w: t, h: d.width, z0: DOOR_H, z1: top, mat: 'wall' })
-      else out.push({ x: g0x, y: iy > 0 ? d.hinge.y - t : d.hinge.y, w: d.width, h: t, z0: DOOR_H, z1: top, mat: 'wall' })
+      if (vertical) out.push({ x: ix > 0 ? d.hinge.x - t : d.hinge.x, y: g0y, w: t, h: d.width, z0: head, z1: top, mat: 'wall' })
+      else out.push({ x: g0x, y: iy > 0 ? d.hinge.y - t : d.hinge.y, w: d.width, h: t, z0: head, z1: top, mat: 'wall' })
       const lx = Math.min(d.hinge.x, d.hinge.x + ix * d.width)
       const ly = Math.min(d.hinge.y, d.hinge.y + iy * d.width)
       const leaf = ix !== 0 ? { x: lx, y: d.hinge.y - 0.02, w: d.width, h: 0.04 } : { x: d.hinge.x - 0.02, y: ly, w: 0.04, h: d.width }
-      out.push({ ...leaf, z0: 0.01, z1: DOOR_H - 0.01, mat: 'door' })
+      out.push({ ...leaf, z0: 0.01, z1: head - 0.01, mat: 'door' })
     } else if (d.type === 'sliding') {
       const lintel = d.orientation === 'v' ? { x: d.x - 0.05, y: d.y, w: 0.1, h: d.length } : { x: d.x, y: d.y - 0.05, w: d.length, h: 0.1 }
-      out.push({ ...lintel, z0: DOOR_H, z1: top, mat: 'wall' })
-      const leaf = d.orientation === 'v' ? { x: d.x - 0.11, y: d.y + d.length * 0.55, w: 0.04, h: d.length } : { x: d.x + d.length * 0.55, y: d.y - 0.11, w: d.length, h: 0.04 }
-      out.push({ ...leaf, z0: 0.01, z1: DOOR_H - 0.01, mat: 'door' })
+      out.push({ ...lintel, z0: head, z1: top, mat: 'wall' })
+      const [shift, off] = d.pocket ? [-d.length * 0.5, 0.02] : [d.length * 0.55, 0.11]
+      const leaf = d.orientation === 'v' ? { x: d.x - off, y: d.y + shift, w: 0.04, h: d.length } : { x: d.x + shift, y: d.y - off, w: d.length, h: 0.04 }
+      out.push({ ...leaf, z0: 0.01, z1: head - 0.01, mat: 'door' })
     } else if (d.orientation === 'v') {
-      out.push({ x: d.x - 0.085, y: d.y, w: 0.17, h: d.length, z0: DOOR_H, z1: top, mat: 'wall' })
+      out.push({ x: d.x - 0.085, y: d.y, w: 0.17, h: d.length, z0: head, z1: top, mat: 'wall' })
     } else {
-      out.push({ x: d.x, y: d.y - T_S / 2, w: d.length, h: T_S, z0: DOOR_H, z1: top, mat: 'wall' })
+      out.push({ x: d.x, y: d.y - T_S / 2, w: d.length, h: T_S, z0: head, z1: top, mat: 'wall' })
     }
   }
   return out
@@ -201,7 +205,7 @@ function furniture(f: Furniture, top: number, boxes: Box[], cyl: Cyl[]) {
   const b = (r: Rect, z0: number, z1: number, mat: string, bevel = 0.01) => boxes.push({ x: r.x, y: r.y, w: r.w, h: r.h, z0, z1, mat, bevel })
   switch (f.kind) {
     case 'bed': {
-      const headW = f.w > f.h
+      const headW = ['w', 'e'].includes(bedHead(f))
       b(f, 0.05, 0.3, 'oak')
       b({ x: f.x + 0.02, y: f.y + 0.02, w: f.w - 0.04, h: f.h - 0.04 }, 0.3, 0.55, 'linen', 0.05)
       const head = headW

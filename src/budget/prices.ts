@@ -23,6 +23,8 @@ export const unpriced: Record<string, string> = {
   'Betonilha, feita em obra (o cimento e a areia estão acima)': 'O cimento e a areia já estão contados acima.',
   'Pontos de água fria, água quente e esgoto junto à bomba de calor': 'Material do canalizador, conforme a instalação.',
   'Alimentação e comando da VMC': 'Conforme a VMC.',
+  'Kit de porta de correr embutida, folha de 0,80 × 1,90 m':
+    'Falta o preço da cassete de 0,80 m. As de catálogo são para folhas de 2,00 a 2,10 m de altura: confirmar com o fornecedor uma para 1,90 m.',
 }
 
 /** Por nome da linha em `src/works/materials.ts`. */

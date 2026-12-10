@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { CONTEXT_BOTTOM, D, GLASS_BLOCK, T_S, W, contextWalls } from '@/plan/common'
+import { CONTEXT_BOTTOM, D, GLASS_BLOCK, T_S, W, bedHead, contextWalls, doorHeight } from '@/plan/common'
 import { cameraPresets, type CameraPreset } from './cameraPresets'
 import { LST, ROOF, SOFFIT } from '@/plan/stair'
 import type { Dir, Furniture, LStair, Plan, Rect, RoomTone, StraightStair, Wall, Window } from '@/plan/types'
@@ -252,29 +252,33 @@ function Walls({ plan, showWorks, top }: { plan: Plan; showWorks: boolean; top: 
   const glass = plan.walls.filter((w) => w.glassBlock)
 
   const lintels = useMemo(() => {
-    const out: { x: number; y: number; w: number; h: number }[] = []
+    const out: { x: number; y: number; w: number; h: number; head: number }[] = []
     for (const d of plan.doors) {
+      const head = doorHeight(d) + 0.05
       if (d.type === 'swing') {
         const [ax, ay] = dirVec[d.along]
         const [ix, iy] = dirVec[d.into]
-        const px = d.hinge.x - ax * 0.02 - ix * 0.02
-        const py = d.hinge.y - ay * 0.02 - iy * 0.02
-        const host = walls.find((w) => px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h)
         const vertical = d.along === 'n' || d.along === 's'
+        const at = (px: number, py: number) =>
+          walls.find((w) => (vertical ? w.h > w.w : w.w > w.h) && px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h)
+        // a dobradiça pode encostar a uma parede perpendicular: então a espessura é a da parede do lado do fecho
+        const host =
+          at(d.hinge.x - ax * 0.02 - ix * 0.02, d.hinge.y - ay * 0.02 - iy * 0.02) ??
+          at(d.hinge.x + ax * (d.width + 0.02) - ix * 0.02, d.hinge.y + ay * (d.width + 0.02) - iy * 0.02)
         const t = host ? (vertical ? host.w : host.h) : 0.17
         const g0x = Math.min(d.hinge.x, d.hinge.x + ax * d.width)
         const g0y = Math.min(d.hinge.y, d.hinge.y + ay * d.width)
-        if (vertical) out.push({ x: ix > 0 ? d.hinge.x - t : d.hinge.x, y: g0y, w: t, h: d.width })
-        else out.push({ x: g0x, y: iy > 0 ? d.hinge.y - t : d.hinge.y, w: d.width, h: t })
+        if (vertical) out.push({ x: ix > 0 ? d.hinge.x - t : d.hinge.x, y: g0y, w: t, h: d.width, head })
+        else out.push({ x: g0x, y: iy > 0 ? d.hinge.y - t : d.hinge.y, w: d.width, h: t, head })
       } else {
         const host = gapHost(walls, d)
         const fallback = d.type === 'sliding' ? 0.1 : d.orientation === 'v' ? 0.17 : T_S
         if (d.orientation === 'v') {
           const t = host?.w ?? fallback
-          out.push({ x: host?.x ?? d.x - t / 2, y: d.y, w: t, h: d.length })
+          out.push({ x: host?.x ?? d.x - t / 2, y: d.y, w: t, h: d.length, head })
         } else {
           const t = host?.h ?? fallback
-          out.push({ x: d.x, y: host?.y ?? d.y - t / 2, w: d.length, h: t })
+          out.push({ x: d.x, y: host?.y ?? d.y - t / 2, w: d.length, h: t, head })
         }
       }
     }
@@ -301,8 +305,8 @@ function Walls({ plan, showWorks, top }: { plan: Plan; showWorks: boolean; top: 
           </group>
         )
       })}
-      {lintels.map((l, i) => (
-        <Block key={`l${i}`} {...l} z0={2.05} z1={top} color="#f5f2ed" />
+      {lintels.map(({ head, ...l }, i) => (
+        <Block key={`l${i}`} {...l} z0={head} z1={top} color="#f5f2ed" />
       ))}
       {glass.map((g, i) => (
         <Block key={`g${i}`} {...g} z0={0} z1={Math.min(top, GLASS_BLOCK.h)} color={showWorks ? '#f59e0b' : '#cfe9f1'} opacity={0.55} cast={false} />
@@ -577,7 +581,7 @@ function Roof3D({ floorToFloor }: { floorToFloor: number }) {
 function Furniture3D({ f, top }: { f: Furniture; top: number }) {
   switch (f.kind) {
     case 'bed': {
-      const headW = f.w > f.h
+      const headW = ['w', 'e'].includes(bedHead(f))
       const pillows = headW
         ? [
             { x: f.x + 0.05, y: f.y + 0.1, w: 0.35, h: f.h / 2 - 0.15 },

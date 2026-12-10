@@ -1,9 +1,10 @@
+import { DOOR } from '@/plan/common'
 import { CEILING, HEADROOM, ROOF, roofHeight, type LStairCalc } from '@/plan/stair'
 import { winderXs } from '@/plan/winders'
 
 const fmt = (v: number, d = 2) => v.toFixed(d).replace('.', ',')
 
-/** Arrumos debaixo dos primeiros degraus do 2.º lanço, de x = s.w até x1, fechados por uma pré-parede baixa (w × h). */
+/** Arrumos debaixo dos primeiros degraus do 2.º lanço, de x = s.w até x1, fechados por um murete (w × h). */
 type Store = { x1: number; w: number; h: number }
 
 /**
@@ -84,7 +85,7 @@ export function StairSectionL({ s, underLabel = 'WC', store }: { s: LStairCalc; 
       </text>
 
       <rect x={s.xTop} y={Z(H)} width={X1 - s.xTop} height={slab} fill="url(#slabL)" />
-      <rect x={3.43} y={Z(CEILING)} width={0.17} height={cutsDoor ? CEILING - 2.05 : CEILING} fill="#d6d3d1" />
+      <rect x={3.43} y={Z(CEILING)} width={0.17} height={cutsDoor ? CEILING - DOOR.h - 0.05 : CEILING} fill="#d6d3d1" />
       <rect x={4.83} y={Z(CEILING)} width={0.17} height={CEILING} fill="#d6d3d1" />
 
       <path d={`${profile} ${under}`} fill="#d9e7d1" stroke="none" />

@@ -8,6 +8,8 @@ export const SOFFIT = 0.095
 /** Piso a piso confirmado em obra: do chão acabado do R/C (já subido 10 cm) ao chão do sótão. */
 export const FLOOR_TO_FLOOR = 2.55
 export const MAX_RISER = 0.193
+/** Espelho e cobertor da escada (habitação). */
+export const STEP = { riser: 0.175, going: 0.26 }
 
 /** Sótão (medido a partir da laje): parede de 0,615 m em todo o perímetro e telhado de 4 águas com 3,50 m no ponto mais alto. */
 export const ROOF = { knee: 0.615, ridge: 3.5, W: 8.46, D: 6.32 }
@@ -49,11 +51,9 @@ export type StairCalc = {
 }
 
 export function calcStair(floorToFloor: number): StairCalc {
-  const risers = Math.ceil(floorToFloor / MAX_RISER - 1e-9)
-  const riser = floorToFloor / risers
+  const { riser, going } = STEP
+  const risers = Math.round(floorToFloor / riser)
   const treads = risers - 1
-  const available = STR.yStart - distForHeight(HEADROOM)
-  const going = Math.max(0.25, Math.min(0.63 - 2 * riser, 0.28, available / treads))
   const run = treads * going
   const yTop = STR.yStart - run
   const roofAtTop = roofHeight(STR.x + STR.w / 2, yTop)
@@ -64,6 +64,10 @@ export function calcStair(floorToFloor: number): StairCalc {
   if (roofAtTop < HEADROOM - 1e-3)
     warnings.push(
       `Com esta altura são precisos ${risers} degraus e a escada chega ao sótão onde o telhado só tem ${roofAtTop.toFixed(2).replace('.', ',')} m. Para caber, é preciso pôr 2 ou 3 degraus em leque no arranque.`,
+    )
+  if (Math.abs(risers * riser - floorToFloor) > 1e-3)
+    warnings.push(
+      `Com espelhos de ${(riser * 100).toFixed(1).replace('.', ',')} cm, ${risers} degraus somam ${(risers * riser).toFixed(2).replace('.', ',')} m; o piso a piso medido é ${floorToFloor.toFixed(2).replace('.', ',')} m.`,
     )
   if (blondel < 0.6 || blondel > 0.66) warnings.push('Fora da regra de Blondel (60–66 cm).')
 
@@ -152,12 +156,11 @@ export type LStairCalc = {
 export type LStairOpts = { bandY?: number; winders?: number; w?: number; risers1?: number }
 
 export function calcL(floorToFloor: number, { bandY = LST.bandY, winders = 0, w = LST.w, risers1 = LST.risers1 }: LStairOpts = {}): LStairCalc {
-  const risers = Math.ceil(floorToFloor / LST.maxRiser - 1e-9)
-  const riser = floorToFloor / risers
+  const { riser, going } = STEP
+  const risers = Math.round(floorToFloor / riser)
   const turn = Math.max(1, winders)
   const treads1 = risers1 - 1
   const treads2 = risers - risers1 - turn
-  const going = Math.min(0.28, Math.max(0.25, 0.63 - 2 * riser), (LST.xMax - w) / treads2)
   const xTop = w + treads2 * going
   const yStart = bandY + w + treads1 * going
   const yOpen = yStart - ((CEILING - HEADROOM) / riser) * going
@@ -180,11 +183,13 @@ export function calcL(floorToFloor: number, { bandY = LST.bandY, winders = 0, w 
   const blondel = 2 * riser + going
 
   const warnings: string[] = []
-  if (going < 0.25 - 1e-3)
-    warnings.push(
-      `Com esta altura são precisos ${risers} degraus e o cobertor desce para ${(going * 100).toFixed(1).replace('.', ',')} cm. Numa escada de habitação é aceitável${winders ? '.' : ', mas um 2.º degrau no patamar (em leque) devolve os 25 cm.'}`,
-    )
   const m = (v: number) => v.toFixed(2).replace('.', ',')
+  if (Math.abs(risers * riser - floorToFloor) > 1e-3)
+    warnings.push(
+      `Com espelhos de ${(riser * 100).toFixed(1).replace('.', ',')} cm, ${risers} degraus somam ${m(risers * riser)} m; o piso a piso medido é ${m(floorToFloor)} m.`,
+    )
+  if (xTop > LST.xMax + 1e-3)
+    warnings.push(`O 2.º lanço chega a x ${m(xTop)}, para lá da parede do corredor (x ${m(LST.xMax)}).`)
   if (roofAtTop < HEADROOM - 1e-3)
     warnings.push(
       `À chegada ao sótão o telhado fica a ${m(roofAtTop)} m a meio da escada (${m(roofAtTopNorth)} m do lado do quarto). Para ter 2,00 m, o telhado precisa de cerca de ${m(ridgeNeeded)} m ao centro: meçam antes de decidir.`,

@@ -19,10 +19,13 @@ function doorGaps(plan: Plan): Rect[] {
     if (d.type === 'swing') {
       const [ax, ay] = dirVec[d.along]
       const [ix, iy] = dirVec[d.into]
-      const px = d.hinge.x - ax * 0.02 - ix * 0.02
-      const py = d.hinge.y - ay * 0.02 - iy * 0.02
-      const host = walls.find((w) => px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h)
       const vertical = d.along === 'n' || d.along === 's'
+      const at = (px: number, py: number) =>
+        walls.find((w) => (vertical ? w.h > w.w : w.w > w.h) && px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h)
+      // a dobradiça pode encostar a uma parede perpendicular: então a espessura é a da parede do lado do fecho
+      const host =
+        at(d.hinge.x - ax * 0.02 - ix * 0.02, d.hinge.y - ay * 0.02 - iy * 0.02) ??
+        at(d.hinge.x + ax * (d.width + 0.02) - ix * 0.02, d.hinge.y + ay * (d.width + 0.02) - iy * 0.02)
       const t = host ? (vertical ? host.w : host.h) : 0.17
       const g0x = Math.min(d.hinge.x, d.hinge.x + ax * d.width)
       const g0y = Math.min(d.hinge.y, d.hinge.y + ay * d.width)

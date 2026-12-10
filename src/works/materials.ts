@@ -1,6 +1,6 @@
 import { bonina } from './bonina'
-import { DOOR_H, roomQuantities } from '@/decor/quantities'
-import { D, W } from '@/plan/common'
+import { roomQuantities } from '@/decor/quantities'
+import { D, EXISTING_DOOR_H, W, doorHeight } from '@/plan/common'
 import { existingPlan } from '@/plan/existing'
 import { doorHost, horizontalWall, pocketWallOf, wallThickness, workWalls } from '@/plan/setout'
 import { CEILING, SOFFIT } from '@/plan/stair'
@@ -92,7 +92,7 @@ export function masonMaterials(plan: Plan): TradeMaterials {
       const rooms = doorRooms(plan, d)
       const room = rooms.find((r) => r.tone === 'bath') ?? rooms[0]
       return {
-        item: `Kit de porta de correr embutida, folha de ${f(width(d))} × ${f(DOOR_H)} m`,
+        item: `Kit de porta de correr embutida, folha de ${f(width(d))} × ${f(doorHeight(d))} m`,
         qty: 1,
         unit: 'un',
         detail: `${room?.name}: na parede ${wall?.kind === 'new' ? 'nova' : 'existente'} de ${cm(wall ? wallThickness(wall) : 0.1)} cm. Escolher o kit para a espessura da parede; se não trouxer a folha, compra-se à parte. Tem de estar em obra quando se faz a parede.`,
@@ -155,16 +155,17 @@ export function masonMaterials(plan: Plan): TradeMaterials {
   for (const w of workWalls(plan)) {
     if (w.kind === 'demolish' || w.glassBlock) continue
     const len = horizontalWall(w) ? w.w : w.h
-    const area = len * (w.kind === 'infill' ? DOOR_H : (w.low ?? (w.overhead ? H0 - DOOR_H : H0)))
-    const kit = sum(pockets.filter((d) => pocketWallOf(plan, d) === w).map((d) => width(d) * (DOOR_H + 0.05)))
-    addBricks(wallThickness(w), area - kit, w.kind === 'infill' ? 'vãos a fechar' : w.low ? 'pré-parede da sanita' : 'paredes novas')
+    const area = len * (w.kind === 'infill' ? EXISTING_DOOR_H : (w.low ?? (w.overhead ? H0 - EXISTING_DOOR_H : H0)))
+    const kit = sum(pockets.filter((d) => pocketWallOf(plan, d) === w).map((d) => width(d) * (doorHeight(d) + 0.05)))
+    const backsToilet = () => plan.furniture.some((t) => t.kind === 'toilet' && t.x < w.x + w.w && t.x + t.w > w.x && t.y < w.y + w.h && t.y + t.h > w.y)
+    addBricks(wallThickness(w), area - kit, w.kind === 'infill' ? 'vãos a fechar' : !w.low ? 'paredes novas' : backsToilet() ? 'pré-parede da sanita' : 'muretes')
     render += area * 2
   }
   // por cima das portas e dos vãos das paredes novas, a parede continua até ao teto
   for (const d of plan.doors) {
     const host = doorHost(plan, d)
     if (host?.kind !== 'new') continue
-    const area = width(d) * (H0 - DOOR_H - 0.05)
+    const area = width(d) * (H0 - doorHeight(d) - 0.05)
     addBricks(wallThickness(host), area, 'paredes novas')
     render += area * 2
   }
@@ -210,7 +211,7 @@ export function masonMaterials(plan: Plan): TradeMaterials {
     if (w.kind !== 'demolish') continue
     const len = horizontalWall(w) ? w.w : w.h
     demolished += len
-    debris += len * wallThickness(w) * (exterior(w) ? DOOR_H : H0)
+    debris += len * wallThickness(w) * (exterior(w) ? EXISTING_DOOR_H : H0)
   }
   const openings = plan.ceilingOpenings ?? []
   const slab = sum(openings.map((o) => o.w * o.h)) * SOFFIT

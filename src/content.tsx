@@ -96,7 +96,7 @@ export function contentA(s: StairCalc): Content {
 export function contentC(s: LStairCalc): Content {
   const openTail = s.yOpen - s.bandY - s.w
   return {
-    section: <StairSectionL s={s} store={{ x1: WC_C.prewall.x, w: WC_C.prewall.w, h: WC_C.prewall.h }} />,
+    section: <StairSectionL s={s} store={{ x1: WC_C.store.x, w: WC_C.store.w, h: WC_C.store.h }} />,
     sectionCaption: sectionCaptionL(s, 'leque'),
     specs: [
       ['Degraus', `${s.risers} × ${fmt(s.riser * 100, 1)} cm`],

@@ -38,6 +38,8 @@ export type Door =
       along: Dir
       /** Para que lado abre. */
       into: Dir
+      /** Altura da folha; sem ela, é uma porta que fica como está (EXISTING_DOOR_H). */
+      h?: number
     }
   | {
       type: 'sliding'
@@ -47,6 +49,7 @@ export type Door =
       orientation: 'h' | 'v'
       /** Embutida: a folha recolhe para dentro da parede, para o lado de x (ou y) menor. */
       pocket?: boolean
+      h?: number
     }
   | { type: 'opening'; x: number; y: number; length: number; orientation: 'h' | 'v' }
 
@@ -81,6 +84,8 @@ export type Furniture = Rect & {
   label?: string
   /** Cama com a cabeceira a nascente (por omissão fica a poente ou a norte). */
   headEast?: boolean
+  /** Cama com a cabeceira a poente: só é preciso nas camas quadradas, que por omissão a têm a norte. */
+  headWest?: boolean
   /** Cama com a cabeceira a sul (por omissão fica a norte quando é mais comprida na direção norte–sul). */
   headSouth?: boolean
   /** Só aparece em planta (no 3D é desenhado por outro elemento, p. ex. o armário sob a escada). */
